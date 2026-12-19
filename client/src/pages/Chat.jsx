@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { createPreview, guest, mergeHistory } from "../conversation.js";
+import { serverUrl } from "../api.js";
 import { io } from "socket.io-client";
 
 const ROOMS = [
@@ -100,13 +102,14 @@ function Avatar({ name = "?", size = 32 }) {
   );
 }
 
-export default function Chat() {
+export default function Chat({ demo = false }) {
   const navigate = useNavigate();
-  const user = JSON.parse(localStorage.getItem("user") || "{}");
+  const [preview] = useState(() => demo ? createPreview() : null);
+  const user = demo ? guest : JSON.parse(localStorage.getItem("user") || "{}");
 
   const [room, setRoom] = useState("general");
-  const [messages, setMessages] = useState([]);
-  const [online, setOnline] = useState([]);
+  const [messages, setMessages] = useState(() => preview?.read("general").messages ?? []);
+  const [online, setOnline] = useState(() => preview?.read("general").people ?? []);
   const [typingUsers, setTypingUsers] = useState([]);
   const [text, setText] = useState("");
 
@@ -116,6 +119,7 @@ export default function Chat() {
   const typingTimer = useRef(null);
 
   function logout() {
+    if (demo) return navigate("/login", { replace: true });
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     navigate("/login");
@@ -124,9 +128,13 @@ export default function Chat() {
   // Runs when the user clicks a room in the sidebar
   const changeRoom = (id) => {
     if (id === room) return;
+    clearTimeout(typingTimer.current);
+    if (socketRef.current?.connected) socketRef.current.emit("stop_typing");
+    setText("");
     roomRef.current = id;
     setRoom(id);
-    setMessages([]);
+    setMessages(preview?.read(id).messages ?? []);
+    setOnline(preview?.read(id).people ?? []);
     setTypingUsers([]);
     if (socketRef.current?.connected) {
       socketRef.current.emit("join_room", id);
@@ -135,19 +143,29 @@ export default function Chat() {
 
   // 1. Connect to the server once, when this page opens
   useEffect(() => {
-    const socket = io(import.meta.env.VITE_API_URL, {
+    if (demo) return;
+    const socket = io(serverUrl, {
       auth: { token: localStorage.getItem("token") },
     });
     socketRef.current = socket;
 
     // Whenever we connect (or reconnect), join the current room
-    socket.on("connect", () => socket.emit("join_room", roomRef.current));
+    socket.on("connect", () => {
+      setMessages([]);
+      setTypingUsers([]);
+      socket.emit("join_room", roomRef.current);
+    });
 
     // Events coming FROM the server
-    socket.on("room_history", (history) => setMessages(history));
-    socket.on("receive_message", (msg) =>
-      setMessages((prev) => [...prev, msg]),
-    );
+    socket.on("room_history", (history, sourceRoom) => {
+      const origin = sourceRoom ?? history[0]?.room;
+      if (origin && origin !== roomRef.current) return;
+      setMessages(prev => mergeHistory(history, prev));
+    });
+    socket.on("receive_message", msg => {
+      if (msg.room !== roomRef.current) return;
+      setMessages(prev => prev.some(item => item._id === msg._id) ? prev : [...prev, msg]);
+    });
     socket.on("system_message", (txt) =>
       setMessages((prev) => [
         ...prev,
@@ -162,12 +180,21 @@ export default function Chat() {
       setTypingUsers((prev) => prev.filter((n) => n !== name)),
     );
     socket.on("connect_error", (err) => {
-      if (err.message === "Not authorized") logout();
+      if (err.message === "Not authorized") {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+        navigate("/login", { replace: true });
+      }
     });
 
     // Cleanup: disconnect when leaving this page
-    return () => socket.disconnect();
-  }, []);
+    return () => {
+      clearTimeout(typingTimer.current);
+      socket.removeAllListeners();
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, [demo, navigate]);
 
   // 2. Scroll down when a new message arrives
   useEffect(() => {
@@ -178,6 +205,13 @@ export default function Chat() {
     e.preventDefault();
     const clean = text.trim();
     if (!clean) return;
+    if (preview) {
+      preview.send(room, clean);
+      setMessages(preview.read(room).messages);
+      setText("");
+      return;
+    }
+    clearTimeout(typingTimer.current);
     socketRef.current.emit("send_message", { text: clean });
     socketRef.current.emit("stop_typing");
     setText("");
@@ -185,6 +219,7 @@ export default function Chat() {
 
   const handleTyping = (e) => {
     setText(e.target.value);
+    if (demo || !socketRef.current?.connected) return;
     socketRef.current.emit("typing");
     clearTimeout(typingTimer.current);
     typingTimer.current = setTimeout(() => {
@@ -225,6 +260,7 @@ export default function Chat() {
             <button
               key={r.id}
               className={r.id === room ? "room active" : "room"}
+              aria-pressed={r.id === room}
               onClick={() => changeRoom(r.id)}
             >
               <RoomTile room={r} size={34} />
@@ -237,7 +273,7 @@ export default function Chat() {
         </div>
 
         <div className="side-online">
-          <p className="side-title">Online now ({online.length})</p>
+          <p className="side-title">{demo ? "Sample members" : "Online now"} ({online.length})</p>
           <div className="online-list">
             {online.map((name) => (
               <div className="online-user" key={name}>
@@ -255,8 +291,8 @@ export default function Chat() {
           <button
             className="icon-btn"
             onClick={logout}
-            title="Logout"
-            aria-label="Logout"
+            title={demo ? "Leave preview" : "Logout"}
+            aria-label={demo ? "Leave preview" : "Logout"}
           >
             <svg
               width="18"
@@ -277,6 +313,12 @@ export default function Chat() {
       </aside>
 
       <main className="chat-main">
+        {demo && (
+          <div className="demo-notice">
+            <span><strong>Demo</strong> · Sample conversations. Your messages stay in this tab until refresh.</span>
+            <button onClick={logout}>Exit demo</button>
+          </div>
+        )}
         <header className="chat-header">
           <div className="header-left">
             <RoomTile room={current} size={40} />
@@ -285,7 +327,7 @@ export default function Chat() {
               <p>{current.desc}</p>
             </div>
           </div>
-          <span className="pill">{online.length} online</span>
+          <span className="pill">{online.length} {demo ? "members" : "online"}</span>
         </header>
 
         <div className="messages">
@@ -354,6 +396,8 @@ export default function Chat() {
 
         <form className="composer" onSubmit={sendMessage}>
           <input
+            maxLength={500}
+            aria-label="Message"
             placeholder={`Message ${current.label}`}
             value={text}
             onChange={handleTyping}

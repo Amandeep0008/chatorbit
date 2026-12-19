@@ -72,6 +72,7 @@ export default function Login() {
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               autoComplete="username"
+              required
             />
           </label>
 
@@ -80,12 +81,14 @@ export default function Login() {
             <input
               type="password"
               value={password}
+              required
+              minLength={isLogin ? undefined : 6}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete={isLogin ? "current-password" : "new-password"}
             />
           </label>
 
-          {error && <p className="error">{error}</p>}
+          {error && <p role="alert" className="error">{error}</p>}
 
           <button className="btn-primary" type="submit" disabled={loading}>
             {loading ? "Please wait..." : isLogin ? "Log in" : "Register"}
@@ -93,7 +96,7 @@ export default function Login() {
 
           <button
             type="button"
-            className="link-btn"
+            className="link-btn" disabled={loading}
             onClick={() => {
               setMode(isLogin ? "register" : "login");
               setError("");
@@ -101,6 +104,10 @@ export default function Login() {
           >
             {isLogin ? "No account? Register" : "Have an account? Log in"}
           </button>
+          <button className="demo-btn" type="button" disabled={loading} onClick={() => navigate("/demo")}>
+            Try the demo
+          </button>
+          <small>Explore three sample rooms without an account.</small>
         </form>
       </section>
     </div>
