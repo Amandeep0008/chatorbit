@@ -2,7 +2,12 @@
 
 A real-time chat app built with the MERN stack and Socket.io. Users sign up, join chat groups, and talk live. Messages are saved, so history is there when you come back.
 
-**Live demo:** [https://orbit-chat-project.vercel.app/]
+[Open ChatOrbit](https://orbit-chat-project.vercel.app/) or [try the demo](https://orbit-chat-project.vercel.app/demo).
+
+Choose **Try the demo** for three local sample conversations. Send a message, switch rooms and come back. The preview uses sample data in memory and makes no network requests to the chat server. Exit or refresh to reset it. Sign in to chat with real people.
+
+Run `npm ci`, `npm test` and `npm run build` in `client` to check the demo and the merge of message history with incoming messages. The preview works without a backend.
+
 **Backend API:** https://chatorbit-5qmz.onrender.com/health
 
 > The backend runs on a free Render plan, so the first request after a quiet period can take up to a minute while the server wakes up. A refresh fixes it.
@@ -98,7 +103,7 @@ chatorbit/
 
 | Event | Data | What it does |
 |---|---|---|
-| `room_history` | array of messages | The last 50 saved messages |
+| `room_history` | array of messages, room name | Up to 50 saved messages for the current visit |
 | `receive_message` | message | A new message in the room |
 | `online_users` | array of names | Who is online in the room |
 | `system_message` | text | Notices such as "someone joined" |
@@ -187,7 +192,7 @@ Open the link shown in the terminal (usually `http://localhost:5173`). To test c
 - Private one-to-one chats
 - Users creating their own groups
 - Restricting CORS to the frontend domain and adding rate limiting
-- Automated tests
+- End-to-end tests with two signed-in users
 
 ## Author
 

@@ -30,6 +30,7 @@ function emitOnline(room) {
 function leaveCurrentRoom(socket) {
   const room = socket.data.room;
   if (!room) return;
+  socket.to(room).emit("user_stop_typing", socket.user.username);
   socket.leave(room);
   if (onlineUsers[room]) {
     delete onlineUsers[room][socket.id];
@@ -60,6 +61,8 @@ io.on("connection", (socket) => {
       leaveCurrentRoom(socket);
       socket.join(room);
       socket.data.room = room;
+      const visit = Symbol();
+      socket.data.visit = visit;
 
       onlineUsers[room] = onlineUsers[room] || {};
       onlineUsers[room][socket.id] = username;
@@ -68,7 +71,9 @@ io.on("connection", (socket) => {
       const history = await Message.find({ room })
         .sort({ createdAt: -1 })
         .limit(50);
-      socket.emit("room_history", history.reverse());
+      // A slow query from an earlier visit must not overwrite the current room.
+      if (!socket.connected || socket.data.visit !== visit) return;
+      socket.emit("room_history", history.reverse(), room);
 
       emitOnline(room);
       socket.to(room).emit("system_message", `${username} joined`);

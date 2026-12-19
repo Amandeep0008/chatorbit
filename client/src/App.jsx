@@ -13,6 +13,7 @@ function Protected({ children }) {
 export default function App() {
   return (
     <Routes>
+      <Route path="/demo" element={<Chat key="demo" demo />} />
       <Route path="/login" element={<Login />} />
       <Route
         path="/chat"
